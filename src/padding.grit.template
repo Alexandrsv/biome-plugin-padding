@@ -1,0 +1,335 @@
+pattern candidate() {
+  __CANDIDATE__
+}
+
+pattern firstInitializer($value) {
+  JsVariableStatement(declaration=JsVariableDeclaration(
+    declarators=[JsVariableDeclarator(initializer=JsInitializerClause(expression=$value)), ...]
+  ))
+}
+
+pattern commonJsImport() {
+  firstInitializer(value=$value) where { $value <: r"(?s)^require\(.*$" }
+}
+
+pattern requireCall() {
+  or {
+    JsCallExpression(callee=JsIdentifierExpression() as $callee) where { $callee <: r"^require$" },
+    JsStaticMemberExpression(object=requireCall()),
+    JsComputedMemberExpression(object=requireCall()),
+    JsParenthesizedExpression(expression=requireCall())
+  }
+}
+
+pattern requireDeclaration() {
+  firstInitializer(value=requireCall())
+}
+
+pattern commonJsExport() {
+  JsExpressionStatement(expression=JsAssignmentExpression(left=$left)) where {
+    $left <: r"(?s)^(?:module\s*\.\s*)?exports(?:\s*(?:\.|\[).*)?$"
+  }
+}
+
+pattern commonJsExportMember() {
+  JsExpressionStatement(expression=JsAssignmentExpression(left=$left)) where {
+    $left <: r"(?s)^(?:exports\s*(?:\.|\[).*|module\s*\.\s*exports(?:\s*(?:\.|\[).*)?)$"
+  }
+}
+
+pattern iifeCallee() {
+  or {
+    JsFunctionExpression(),
+    JsArrowFunctionExpression(),
+    JsParenthesizedExpression(expression=iifeCallee()),
+    JsSequenceExpression(right=iifeCallee())
+  }
+}
+
+pattern iifeCall() {
+  or {
+    JsCallExpression(callee=iifeCallee()),
+    JsParenthesizedExpression(expression=iifeCall())
+  }
+}
+
+pattern iifeStatement() {
+  JsExpressionStatement(expression=or {
+    iifeCall(),
+    JsUnaryExpression(argument=iifeCall())
+  })
+}
+
+pattern blockEndingExpression() {
+  or {
+    JsFunctionExpression(),
+    JsArrowFunctionExpression(body=or { JsFunctionBody(), blockEndingExpression() }),
+    JsAssignmentExpression(right=blockEndingExpression()),
+    JsSequenceExpression(right=blockEndingExpression()),
+    JsConditionalExpression(alternate=blockEndingExpression()),
+    JsBinaryExpression(right=blockEndingExpression()),
+    JsLogicalExpression(right=blockEndingExpression()),
+    JsUnaryExpression(argument=blockEndingExpression()),
+    JsAwaitExpression(argument=blockEndingExpression()),
+    JsYieldExpression(argument=blockEndingExpression())
+  }
+}
+
+pattern blockEndingDeclaration() {
+  JsVariableDeclaration(declarators=[
+    ..., JsVariableDeclarator(initializer=JsInitializerClause(expression=blockEndingExpression()))
+  ])
+}
+
+pattern blockLike() {
+  or {
+    JsBlockStatement(),
+    JsFunctionDeclaration(),
+    JsSwitchStatement(),
+    JsTryStatement(),
+    JsTryFinallyStatement(),
+    JsDoWhileStatement(body=JsBlockStatement()),
+    JsIfStatement(else_clause=JsElseClause(alternate=blockLike())),
+    JsIfStatement(consequent=blockLike()) as $if where { $if <: not JsIfStatement(else_clause=JsElseClause()) },
+    JsForStatement(body=blockLike()),
+    JsForInStatement(body=blockLike()),
+    JsForOfStatement(body=blockLike()),
+    JsWhileStatement(body=blockLike()),
+    JsWithStatement(body=blockLike()),
+    JsLabeledStatement(body=blockLike()),
+    JsVariableStatement(declaration=blockEndingDeclaration()),
+    JsExpressionStatement(expression=blockEndingExpression()),
+    JsReturnStatement(argument=blockEndingExpression()),
+    JsThrowStatement(argument=blockEndingExpression()),
+    JsExport(export_clause=or {
+      JsFunctionDeclaration(),
+      JsVariableDeclarationClause(declaration=blockEndingDeclaration()),
+      JsExportDefaultDeclarationClause(declaration=JsFunctionExportDefaultDeclaration()),
+      JsExportDefaultExpressionClause(expression=blockEndingExpression())
+    }),
+    iifeStatement()
+  }
+}
+
+pattern collapsePart($remainingTrivia, $result) {
+  $piece where {
+    $remainingTrivia <: r"__TRIVIA_PART__"($spaces, $comment, $tail),
+    or {
+      and {
+        $spaces <: r"__COLLAPSE_SPACE__"($line, $indent),
+        $part = `$line$indent`
+      },
+      $part = $spaces
+    },
+    $prefix = $result,
+    $result = `$prefix$part$comment`,
+    $remainingTrivia = $tail
+  }
+}
+
+predicate collapseGap($gap, $replacement) {
+  // A slash per comment is enough iterations, including the final whitespace.
+  $parts = split(string=$gap, separator="/"),
+  $rest = $gap,
+  $result = "",
+  $parts <: some collapsePart(remainingTrivia=$rest, result=$result),
+  $replacement = $result
+}
+
+// Keep regex repetitions within the engine size limit, even for long literals.
+pattern skipChunk($remaining, $characters, $ascii) {
+  $chunk where {
+    $count = $characters,
+    $countText = text(string=$count),
+    $asciiOnly = $ascii,
+    or {
+      and {
+        $asciiOnly == "yes",
+        or {
+          $countText <: r"^[0-9]{1,5}$",
+          and {
+            $remaining <: r"(?s)^[\x00-\x7F]{100000}(.*)$"($tail),
+            $left = $count - 100000,
+            $remaining = $tail,
+            $characters = $left
+          }
+        }
+      },
+      and {
+        $asciiOnly == "no",
+        or {
+          $countText <: r"^(?:[0-9]{1,3}|[0-3][0-9]{3})$",
+          and {
+            $remaining <: r"(?s)^.{4000}(.*)$"($tail),
+            $left = $count - 4000,
+            $remaining = $tail,
+            $characters = $left
+          }
+        }
+      }
+    }
+  }
+}
+
+predicate afterStatement($input, $statement, $remainder) {
+  $statementText = text(string=$statement),
+  $byteLength = length(target=$statementText),
+  $lengthText = text(string=$byteLength),
+  $source = $input,
+  or {
+    and {
+      $lengthText <: r"^[0-9]{5,}$",
+      $statementText <: r"^[\x00-\x7F]*$",
+      $size = $byteLength,
+      $chunks = split(string="__ASCII_CHUNKS__", separator="x"),
+      $chunks <: some skipChunk(remaining=$source, characters=$size, ascii="yes"),
+      $remainingText = text(string=$size),
+      $remainingText <: r"^[0-9]{1,5}$",
+      $source <: r`(?s)^[\\x00-\\x7F]{$size}(.*)$`($suffix)
+    },
+    and {
+      $chars = split(string=$statementText, separator=""),
+      $charCount = length(target=$chars),
+      $size = $charCount - 2,
+      $sizeText = text(string=$size),
+      or {
+        $sizeText <: r"^[0-9]{1,4}$",
+        and {
+          $chunks = split(string="__UNICODE_CHUNKS__", separator="x"),
+          $chunks <: some skipChunk(remaining=$source, characters=$size, ascii="no")
+        }
+      },
+      $remainingText = text(string=$size),
+      $remainingText <: r"^[0-9]{1,4}$",
+      $source <: r`(?s)^.{$size}(.*)$`($suffix)
+    }
+  },
+  $remainder = $suffix
+}
+
+// Move the source cursor in AST order. Captures retain the original ranges, so
+// identical statements in the same list still produce distinct edits.
+pattern step($previous, $remaining, $index, $ending) {
+  $current where {
+    $position = $index,
+    $fileNewline = $ending,
+    or {
+      $position == 0,
+      and {
+        afterStatement(input=$remaining, statement=$previous, remainder=$afterPrevious),
+        $afterPrevious <: r"(?s)^(__TRIVIA__*)(.*)$"($physicalGap, $tail),
+        // A semicolon starting the next line may belong to the previous CST node.
+        or {
+          and {
+            $physicalGap <: r"^[^\r\n\x{2028}\x{2029}]*$",
+            $previous <: r"__LEADING_SEMICOLON__"($beforeSemicolon),
+            $gap = $beforeSemicolon
+          },
+          $gap = $physicalGap
+        },
+        __POLICY__
+        or {
+          and {
+            $policy == "always",
+            $gap <: not r"__BLANK__",
+            or {
+              and {
+                $gap <: r"__AFTER_TRAILING_LINE__"($insertion, $newline),
+                $insertion => `$insertion$newline`
+              },
+              and {
+                $gap <: r"__AFTER_TRAILING_INLINE__"($inline),
+                $inline => `$fileNewline$fileNewline$inline`
+              }
+            },
+            register_diagnostic(span=$current, message="Expected blank line before this statement.", fix_kind="safe")
+          },
+          and {
+            $policy == "never",
+            $gap <: r"__BLANK__",
+            collapseGap(gap=$gap, replacement=$replacement),
+            $gap => $replacement,
+            register_diagnostic(span=$current, message="Unexpected blank line before this statement.", fix_kind="safe")
+          },
+          true
+        },
+        $remaining = $tail
+      }
+    },
+    $previous = $current,
+    $next = $position + 1,
+    $index = $next
+  }
+}
+
+predicate scan($body, $lineEnding) {
+  $body <: some candidate(),
+  $i = 0,
+  $rest = $body,
+  $prev = $body,
+  $body <: some step(previous=$prev, remaining=$rest, index=$i, ending=$lineEnding)
+}
+
+predicate scanPrologue($container, $directives, $body, $lineEnding) {
+  or {
+    and {
+      $directives <: [],
+      or { scan(body=$body, lineEnding=$lineEnding), true }
+    },
+    and {
+      or { $directives <: some candidate(), $body <: some candidate() },
+      $container <: or {
+        r"__BLOCK_START__"($start),
+        r"__FILE_START__"($start)
+      },
+      $i = 0,
+      $rest = $start,
+      $prev = $body,
+      $directives <: some step(previous=$prev, remaining=$rest, index=$i, ending=$lineEnding),
+      or {
+        $body <: some step(previous=$prev, remaining=$rest, index=$i, ending=$lineEnding),
+        true
+      }
+    }
+  }
+}
+
+pattern nested($eol) {
+  or {
+    JsFunctionBody(directives=$directives, statements=$body) as $block where {
+      scanPrologue(container=$block, directives=$directives, body=$body, lineEnding=$eol)
+    },
+    or {
+      JsBlockStatement(statements=$body),
+      JsStaticInitializationBlockClassMember(statements=$body),
+      JsCaseClause(consequent=$body),
+      JsDefaultClause(consequent=$body),
+      JsSwitchStatement(cases=$body),
+      TsModuleBlock(items=$body),
+      TsInterfaceDeclaration(members=$body),
+      TsObjectType(members=$body)
+    } where { scan(body=$body, lineEnding=$eol) }
+  }
+}
+
+file(body=$root) where {
+  or {
+    and {
+      $root <: r"(?s)^.*?(\r?\n|\x{2028}|\x{2029}).*$"($firstNewline),
+      $eol = text(string=$firstNewline)
+    },
+    $eol = `__FALLBACK_NEWLINE__`
+  },
+  or {
+    and {
+      $root <: or {
+        JsModule(directives=$directives, items=$top),
+        JsScript(directives=$directives, statements=$top),
+        TsDeclarationModule(directives=$directives, items=$top)
+      },
+      scanPrologue(container=$root, directives=$directives, body=$top, lineEnding=$eol)
+    },
+    true
+  },
+  or { $root <: contains nested(eol=$eol), true }
+}

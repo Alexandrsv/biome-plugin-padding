@@ -1,0 +1,37 @@
+{
+  "name": "@alesk/biome-plugin-padding",
+  "version": "0.1.0",
+  "description": "Configurable blank lines between JavaScript and TypeScript statements for Biome",
+  "scripts": {
+    "test": "node test/padding.test.mjs",
+    "release": "npm publish . --access public",
+    "prepublishOnly": "npm test"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1"
+  },
+  "files": [
+    "src/"
+  ],
+  "bin": {
+    "biome-padding": "src/generate-padding.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@biomejs/biome": "^2.5.4"
+  },
+  "keywords": [
+    "biome",
+    "biome-plugin",
+    "padding-line-between-statements"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
