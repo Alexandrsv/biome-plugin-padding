@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { writeSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { isDeepStrictEqual } from 'node:util'
 import { applyEdits, modify, parse, printParseErrorCode } from 'jsonc-parser'
-import { compile } from './generate-padding.mjs'
+import { compile, defaultRules } from './generate-padding.mjs'
 import { preparePackageScripts } from './package-scripts.mjs'
 
 const packagedRule = 'biome-plugin-padding/padding-line-between-statements'
@@ -81,24 +82,34 @@ async function configure(command, args) {
   if (plugins !== undefined && !Array.isArray(plugins)) throw new Error(`${configPath}: plugins must be an array.`)
   const paths = plugins?.map(pluginPath) ?? []
 
-  if (command !== 'init') {
-    const source = await readOptionalFile(rulesPath)
+  let selected = packagedRule
+  const source = await readOptionalFile(rulesPath)
+  if (command === 'init') {
+    if (source !== undefined && paths.includes(localRule)) return
+  } else {
     if (source === undefined) {
       if (command === 'staged') return runBiome(args)
       if (!paths.includes(localRule)) return
       throw new Error(`Create ${rulesPath} with an array of padding rules or run init to use the bundled rules.`)
     }
-    const lineEnding = settings.javascript?.formatter?.lineEnding ?? settings.formatter?.lineEnding
-    const rule = await compile(parseConfig(source, rulesPath), lineEnding, settings.files?.maxSize)
-    if (command === 'staged') return runStaged(args, settings, rule)
-    if (rule !== await readOptionalFile(localRule)) {
-      await mkdir('.biome', { recursive: true })
-      await writeFile(localRule, rule)
+    const rules = parseConfig(source, rulesPath)
+    const usePackaged = isDeepStrictEqual(rules, defaultRules)
+    if (command === 'staged' && usePackaged && paths.includes(packagedRule) && !paths.includes(localRule)) {
+      return runBiome(args)
+    }
+    if (!usePackaged || command === 'staged') {
+      const lineEnding = settings.javascript?.formatter?.lineEnding ?? settings.formatter?.lineEnding
+      const rule = await compile(rules, lineEnding, settings.files?.maxSize)
+      if (command === 'staged') return runStaged(args, settings, rule)
+      selected = localRule
+      if (rule !== await readOptionalFile(localRule)) {
+        await mkdir('.biome', { recursive: true })
+        await writeFile(localRule, rule)
+      }
     }
   }
 
-  const selected = command === 'init' ? packagedRule : localRule
-  const replaced = command === 'init' ? localRule : packagedRule
+  const replaced = selected === packagedRule ? localRule : packagedRule
   const hasSelected = paths.includes(selected)
   const replacedIndex = paths.indexOf(replaced)
   if (hasSelected && replacedIndex === -1) return
@@ -124,6 +135,12 @@ async function init() {
     : preparePackageScripts(manifest, parseConfig(manifest, manifestPath))
 
   await configure('init')
+  try {
+    await writeFile(rulesPath, `${JSON.stringify(defaultRules, null, 2)}\n`, { flag: 'wx' })
+    writeSync(1, `Created ${rulesPath}.\n`)
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+  }
   if (updated !== manifest) await writeFile(manifestPath, updated)
 }
 

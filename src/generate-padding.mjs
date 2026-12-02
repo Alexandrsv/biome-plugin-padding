@@ -1,12 +1,23 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 
-const defaultRules = [
+export const defaultRules = [
   { blankLine: 'always', prev: '*', next: 'return' },
   { blankLine: 'always', prev: ['import', 'directive'], next: '*' },
   { blankLine: 'any', prev: 'import', next: 'import' },
   { blankLine: 'any', prev: 'directive', next: 'directive' },
 ]
 const templatePath = new URL('./padding.grit.template', import.meta.url)
+const chunkSize = 2048
+const nestedLists = {
+  JsBlockStatement: 'statements',
+  JsStaticInitializationBlockClassMember: 'statements',
+  JsCaseClause: 'consequent',
+  JsDefaultClause: 'consequent',
+  JsSwitchStatement: 'cases',
+  TsModuleBlock: 'items',
+  TsInterfaceDeclaration: 'members',
+  TsObjectType: 'members',
+}
 
 export async function build() {
   const output = new URL('../dist/', import.meta.url)
@@ -107,11 +118,40 @@ function compilePolicy(rules) {
     })
     return `and { ${[...tests, `$policy = "${blankLine}"`].join(', ')} }`
   })
-  return `or { ${[...branches, '$policy = "any"'].join(',\n          ')} },`
+  return `or { ${[...branches, '$policy = "any"'].join(',\n       ')} }`
+}
+
+function compileCandidatePairs(rules) {
+  const definitions = []
+  const pairs = rules.filter(rule => rule.blankLine !== 'any').map(({ prev, next }, index) => {
+    const [left, right] = [[prev, 'left'], [next, 'right']].map(([categories, side]) => {
+      if (categories[0] === '*') return '`$_`'
+      const name = `${side}Candidate${index}`
+      const patterns = categories.map((category, offset) => compileSelector(category, `candidate${offset}`))
+      const pattern = patterns.length === 1 ? patterns[0] : `or { ${patterns.join(', ')} }`
+      definitions.push(`pattern ${name}() { ${pattern} }`)
+      return `${name}()`
+    })
+    return `[..., ${left}, ${right}, ...]`
+  })
+  return { definitions: definitions.join('\n'), pattern: `or { ${pairs.join(', ')} }` }
+}
+
+function compilePrefixSkips() {
+  const steps = []
+  for (let size = chunkSize / 2; size >= 1; size /= 2) {
+    steps.push(`$bit = $size % ${size},
+  if ($bit == $size) { true } else {
+    $source <: r"(?s)^.{${size}}(.*)$"($tail${size}),
+    $source = $tail${size},
+    $size = $bit
+  },`)
+  }
+  return steps.join('\n  ')
 }
 
 function compileTemplate(template, rules, lineEnding, maxSize) {
-  const candidates = new Set(rules.filter(rule => rule.blankLine !== 'any').flatMap(rule => rule.next))
+  const candidatePairs = compileCandidatePairs(rules)
   const horizontal = String.raw`(?:[^\S\r\n\x{2028}\x{2029}]|\x{feff})`
   const newline = String.raw`(?:\r?\n|\x{2028}|\x{2029})`
   const space = `(?:${horizontal}|${newline})`
@@ -126,12 +166,16 @@ function compileTemplate(template, rules, lineEnding, maxSize) {
   const blankTail = `(?:${line})+`
   const replacements = {
     POLICY: compilePolicy(rules),
-    ASCII_CHUNKS: 'x'.repeat(Math.ceil(maxSize / 100000)),
-    UNICODE_CHUNKS: 'x'.repeat(Math.ceil(maxSize / 4000)),
-    CANDIDATE: candidates.has('*') ? '$candidate'
-      : `or { ${[...candidates].map((name, index) => compileSelector(name, `candidate${index}`)).join(', ')} }`,
+    CHUNK_SIZE: chunkSize,
+    CHUNKS: 'x'.repeat(Math.ceil(maxSize / chunkSize)),
+    SKIP_PREFIX: compilePrefixSkips(),
+    CANDIDATE_DEFINITIONS: candidatePairs.definitions,
+    CANDIDATE_PAIR: candidatePairs.pattern,
+    NESTED_KINDS: ['JsFunctionBody', ...Object.keys(nestedLists)].map(kind => `${kind}()`).join(', '),
+    NESTED_LISTS: Object.entries(nestedLists).map(([kind, field]) => `${kind}(${field}=$body)`).join(',\n      '),
     FALLBACK_NEWLINE: lineEnding === 'crlf' ? '\r\\n' : '\\n',
     TRIVIA: String.raw`(?:${trivia}|\r)`,
+    NEWLINE: newline,
     BLOCK_START: String.raw`(?s)^\{${trivia}*(.*)\}$`,
     FILE_START: String.raw`(?s)^\x{feff}?(?:#![^\r\n]*${newline})?${trivia}*(.*)$`,
     LEADING_SEMICOLON: `(?s)^.*?((?:${line})+${horizontal}*);$`,
