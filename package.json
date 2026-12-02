@@ -1,7 +1,7 @@
 {
   "name": "biome-plugin-padding",
-  "version": "0.3.0",
-  "description": "Configurable blank lines between JavaScript and TypeScript statements for Biome",
+  "version": "0.4.0",
+  "description": "Blank lines between JavaScript and TypeScript statements for Biome",
   "scripts": {
     "test": "node test/padding.test.mjs",
     "prepack": "node --input-type=module -e \"import { build } from './src/generate-padding.mjs'; await build()\"",
@@ -31,7 +31,7 @@
     "node": ">=20"
   },
   "peerDependencies": {
-    "@biomejs/biome": "^2.5.4"
+    "@biomejs/biome": "^2.6.2"
   },
   "keywords": [
     "biome",

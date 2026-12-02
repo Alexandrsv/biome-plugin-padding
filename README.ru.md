@@ -2,7 +2,7 @@
 
 [English](README.md) · [Репозиторий на GitHub](https://github.com/Alexandrsv/biome-plugin-padding)
 
-Настраиваемые пустые строки между соседними инструкциями JavaScript и TypeScript. Biome загружает сгенерированный GritQL-плагин, показывает нарушения и применяет безопасные исправления в `biome check --write` и `biome lint --write`.
+Пустые строки между соседними инструкциями JavaScript и TypeScript в Biome.
 
 Для подключения готового правила по имени нужен Biome 2.6.2 или новее. Для CLI нужен Node.js 20 или новее.
 
@@ -26,17 +26,7 @@ bun add --dev biome-plugin-padding
 yarn add --dev --no-time-gate biome-plugin-padding
 ```
 
-Подключите готовое правило в `biome.json` или `biome.jsonc`. Оно добавляет пустую строку перед `return`, если перед ним есть другая инструкция.
-
-```json
-{
-  "plugins": ["biome-plugin-padding/padding-line-between-statements"]
-}
-```
-
-## Свои правила
-
-Чтобы задать свои правила, запустите `init` из каталога с конфигом Biome.
+Запустите `init` из каталога с `biome.json` или `biome.jsonc`.
 
 ```sh
 npx biome-padding init
@@ -50,42 +40,74 @@ yarn biome-padding init
 bun run biome-padding init
 ```
 
-Команда создаёт `biome-padding.json` со стартовым правилом, генерирует `.biome/padding-line-between-statements.grit` и записывает путь в `plugins` вместо готового правила. Если в выбранном `biome.jsonc` уже есть комментарий `/* biome-padding … */`, команда берёт правила из него. Если есть оба конфига Biome, используется `biome.json`.
-
-После изменения правил снова запустите `init`. Например, эти правила также отделяют группу импортов от следующей инструкции и убирают пустые строки между соседними `const` или `let`.
+Команда добавит готовое правило в массив `plugins` на верхнем уровне `biome.json` или `biome.jsonc`. При ручном подключении допишите имя правила в существующий массив `plugins`. В примере `./existing-plugin.grit` обозначает плагин, который уже есть в вашем конфиге.
 
 ```json
+{
+  "formatter": { "enabled": true },
+  "plugins": [
+    "./existing-plugin.grit",
+    "biome-plugin-padding/padding-line-between-statements"
+  ]
+}
+```
+
+В `scripts` файла `package.json` команда `init` ищет `biome check`, `biome lint` и `biome format` с флагом `--write` или `--fix` и вставляет `yarn biome-padding generate` перед первым подходящим вызовом.
+
+```json
+{
+  "scripts": {
+    "check:fix": "yarn biome-padding generate && biome check --write ."
+  }
+}
+```
+
+Для такого скрипта нужен Yarn. Благодаря `&&` Biome запустится только после успешной подготовки и возьмёт актуальные правила. Если `biome-padding.jsonc` ещё нет, действует готовый набор и `generate` сразу завершается. `init` распознаёт прямые вызовы и простые цепочки через `&&`. Скрипты без записи и команды с пайпами остаются как есть. Повторный `init` сохраняет уже добавленный вызов `generate`.
+
+В `lint-staged` внутри `package.json` команда `init` заменяет прямые вызовы Biome с записью в строках и массивах задач.
+
+```json
+{
+  "lint-staged": {
+    "*.{ts,tsx}": "biome-padding staged check --write"
+  }
+}
+```
+
+`lint-staged` дописывает пути staged-файлов к одной команде. `biome-padding staged` передаёт эти пути и исходные флаги установленному Biome. Если есть `biome-padding.jsonc`, обёртка применяет актуальные правила через временные файлы, чтобы pre-commit не переписывал `biome.json` и не добавлял сгенерированный плагин в коммит. Задачи со своим `--config-path` остаются как есть.
+
+## Готовые правила
+
+Параметры `blankLine`, `prev` и `next` заданы внутри пакета. Готовое правило требует пустую строку в трёх случаях.
+
+- Перед `return`, если в том же блоке перед ним есть инструкция.
+- После последнего импорта в группе соседних импортов.
+- После последней директивы в группе, например `"use strict"` или `"use client"`.
+
+Внутри групп импортов и директив сохраняются существующие отступы.
+
+```sh
+npx biome check --write ./src
+```
+
+Чтобы применить только исправления линтера, используйте `biome lint --write`.
+
+## Свои правила
+
+Создайте `biome-padding.jsonc` рядом с `biome.json` или `biome.jsonc`.
+
+```jsonc
 [
-  { "blankLine": "always", "prev": "import", "next": "*" },
-  { "blankLine": "any", "prev": "import", "next": "import" },
-  { "blankLine": "always", "prev": "*", "next": "return" },
-  { "blankLine": "never", "prev": ["const", "let"], "next": ["const", "let"] }
+  // Пустая строка перед return, если перед ним есть инструкция.
+  { "prev": "*", "next": "return", "blankLine": "always" }
 ]
 ```
 
-Примените исправления через Biome. Замените `./src` на нужный путь.
-
 ```sh
-npx biome check --write ./src
+yarn biome-padding generate
+yarn biome check --write ./src
 ```
 
-Добавьте правила и `.biome/padding-line-between-statements.grit` в Git вместе с конфигом Biome. Тогда Biome сможет загрузить плагин в IDE и CI.
+Подготовленный скрипт сам обновит правила перед запуском Biome. Чтобы обновить плагин для редактора, можно вызвать `generate` отдельно. Команда записывает `.biome/padding-line-between-statements.grit` и указывает его в `plugins`. Храните сгенерированный файл вместе с конфигом Biome, чтобы его могли загрузить редактор и CI.
 
-## Правила
-
-`prev` и `next` принимают категорию, массив категорий или `"*"`. Для каждой пары действует последнее совпавшее правило. `always` требует одну или больше пустых строк, `never` удаляет пустые строки, а `any` отменяет требования предыдущих правил для этой пары.
-
-- Для инструкций доступны `block`, `block-like`, `break`, `case`, `class`, `const`, `continue`, `debugger`, `default`, `directive`, `do`, `empty`, `enum`, `export`, `expression`, `for`, `function`, `function-overload`, `if`, `iife`, `import`, `interface`, `let`, `return`, `switch`, `throw`, `try`, `ts-method`, `type`, `using`, `var`, `while`, `with`.
-- Для CommonJS доступны `cjs-import`, `cjs-export`, `require` и `exports`.
-- Префиксы `singleline-` и `multiline-` доступны для `block-like`, `expression`, `return`, `export`, `var`, `let`, `const`, `using` и `type`.
-
-Селекторы работают с соседями в одной области. Поддерживаются файлы JS, JSX, TS и TSX, блоки, списки веток `switch` и их тела, пространства имён TS и сигнатуры методов в типах. Комментарии сохраняются, а JSDoc остаётся рядом со своей декларацией. Селекторы в виде объектов `{ selector, lineMode }` оставлены за рамками этой версии. [Справочник ESLint Stylistic](https://eslint.style/rules/padding-line-between-statements)
-
-`biome lint --write` меняет только интервалы, выбранные плагином. Для вставки между инструкциями в одной строке плагин использует первый видимый перенос файла. Если его нет, он использует `formatter.lineEnding` или `javascript.formatter.lineEnding` из конфига Biome, прочитанного при генерации. По умолчанию используется LF.
-
-При использовании `singleline-*` и `multiline-*` форматтер может сначала изменить категорию инструкции. Если исходный код ещё не отформатирован, запустите форматирование и затем примените правило.
-
-```sh
-npx biome format --write ./src
-npx biome check --write ./src
-```
+В VS Code включите `"source.fixAll.biome": "explicit"` в `editor.codeActionsOnSave`, чтобы применять безопасные исправления при сохранении. Если после `generate` Biome продолжает применять прежние правила, перезагрузите окно VS Code. [Настройки расширения Biome](https://biomejs.dev/reference/vscode/#fix-on-save)

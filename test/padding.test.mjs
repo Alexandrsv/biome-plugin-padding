@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { compile } from '../src/generate-padding.mjs'
 
 const require = createRequire(import.meta.url)
 const musl = process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime
@@ -13,7 +13,6 @@ const cliPackage = `@biomejs/cli-${process.platform}-${process.arch}${musl ? '-m
 const biome = process.env.BIOME_BINARY ?? require.resolve(`${cliPackage}/biome${process.platform === 'win32' ? '.exe' : ''}`)
 const projects = []
 after(() => Promise.all(projects.map(cwd => rm(cwd, { recursive: true, force: true }))))
-const generator = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
 const fixture = name => readFile(new URL(`fixtures/${name}`, import.meta.url), 'utf8')
 
 const rule = (blankLine, prev, next) => ({ blankLine, prev, next })
@@ -177,37 +176,26 @@ test('generator accepts an empty policy and rejects invalid rule shapes', async 
     [rule('always', [], '*'), /prev.*at least one/],
     [rule('never', '*', { selector: 'ReturnStatement' }), /next.*unknown selector/],
   ]) {
-    const cwd = await createProject([invalid], { generate: false })
-    const result = await run(process.execPath, [generator, 'init'], { cwd })
-    assert.equal(result.status, 1)
-    assert.match(result.stderr, message)
+    await assert.rejects(compile([invalid]), message)
   }
 })
 
 test('generator rejects unknown selectors', async () => {
-  const project = await createProject([rule('always', '*', 'returns')], { generate: false })
-  const result = await run(process.execPath, [generator, 'init'], { cwd: project })
-  assert.equal(result.status, 1)
-  assert.match(result.stderr, /next.*returns/, JSON.stringify(result))
+  await assert.rejects(compile([rule('always', '*', 'returns')]), /next.*returns/)
 })
 
-async function createProject(rules, { generate = true, lineEnding = 'lf' } = {}) {
+async function createProject(rules, { lineEnding = 'lf' } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), 'biome-padding-test-'))
   projects.push(cwd)
   await writeFile(join(cwd, 'biome.jsonc'), `{
-  /* biome-padding
-  ${JSON.stringify(rules)}
-  */
   "plugins": ["./.biome/padding-line-between-statements.grit"],
   "linter": { "rules": { "preset": "none" } },
   "formatter": { "indentStyle": "space", "lineEnding": "${lineEnding}" },
   "assist": { "enabled": false }
 }
 `)
-  if (generate) {
-    const result = await run(process.execPath, [generator, 'init'], { cwd })
-    assert.equal(result.status, 0, result.stderr)
-  }
+  await mkdir(join(cwd, '.biome'))
+  await writeFile(join(cwd, '.biome/padding-line-between-statements.grit'), await compile(rules, lineEnding))
   return cwd
 }
 
