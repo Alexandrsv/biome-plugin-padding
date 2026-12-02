@@ -1,16 +1,18 @@
 # biome-plugin-padding
 
-Настраиваемые пустые строки между соседними инструкциями JavaScript и TypeScript. Генератор читает правила из `biome.jsonc` и создаёт GritQL-плагин. Biome показывает нарушения и применяет безопасные исправления в `biome check --write` и `biome lint --write`.
+[Русский](README.ru.md) · [GitHub repository](https://github.com/Alexandrsv/biome-plugin-padding)
 
-Для генератора нужен Node.js 20 или новее. Плагин проверен на Biome 2.5.4 и 2.6.9.
+Configure blank lines between adjacent JavaScript and TypeScript statements, for example before a `return` or after a group of imports. The CLI reads rules from `biome.jsonc` and generates a GritQL plugin that Biome uses to report and fix spacing.
 
-## Установка
+The generator requires Node.js 20 or later. The plugin has been tested with Biome 2.5.4 and 2.6.9.
+
+## Installation and setup
 
 ```sh
-npm install --save-dev @biomejs/biome@^2.5.4 @alesk/biome-plugin-padding
+npm install --save-dev @biomejs/biome@^2.5.4 biome-plugin-padding
 ```
 
-Добавьте в `biome.jsonc` комментарий `biome-padding` и подключите сгенерированный файл.
+Add the `biome-padding` comment and plugin path to the `biome.jsonc` at your project root. If you already have a `plugins` array, append the path to it.
 
 ```jsonc
 {
@@ -26,57 +28,24 @@ npm install --save-dev @biomejs/biome@^2.5.4 @alesk/biome-plugin-padding
 }
 ```
 
-Запустите из каталога с `biome.jsonc`.
+From the directory containing `biome.jsonc`, generate the plugin and apply fixes. Replace `./src` with the path you want to check.
 
 ```sh
 npx biome-padding generate
 npx biome check --write ./src
 ```
 
-Добавьте `.biome/padding-line-between-statements.grit` в Git вместе с конфигурацией. После изменения правил снова запустите генератор. Biome может читать готовый файл в IDE и CI.
+The example requires a blank line before a `return` that follows another statement, separates the last import from the next statement, and removes blank lines between adjacent `const` or `let` declarations.
 
-## Правила
+Commit `.biome/padding-line-between-statements.grit` alongside the config so your IDE and CI can load it. Regenerate it after editing the rules. Use `npx biome check ./src` to check without writing changes, or `npx biome lint --write ./src` to apply lint fixes without running the formatter.
 
-`prev` и `next` принимают категорию, массив категорий или `"*"`. Для каждой пары действует последнее совпавшее правило. `always` требует одну или больше пустых строк, `never` удаляет пустые строки, а `any` отменяет требования предыдущих правил для этой пары.
+## Rule syntax
 
-- Для инструкций доступны `block`, `block-like`, `break`, `case`, `class`, `const`, `continue`, `debugger`, `default`, `directive`, `do`, `empty`, `enum`, `export`, `expression`, `for`, `function`, `function-overload`, `if`, `iife`, `import`, `interface`, `let`, `return`, `switch`, `throw`, `try`, `ts-method`, `type`, `using`, `var`, `while`, `with`.
-- Для CommonJS доступны `cjs-import`, `cjs-export`, `require` и `exports`.
-- Префиксы `singleline-` и `multiline-` доступны для `block-like`, `expression`, `return`, `export`, `var`, `let`, `const`, `using` и `type`.
+Each rule specifies two adjacent statements in the same scope. The last matching rule wins. In the example, the second rule overrides the first for consecutive imports.
 
-Селекторы работают с соседями в одной области. Поддерживаются файлы JS, JSX, TS и TSX, блоки, списки веток `switch` и их тела, пространства имён TS и сигнатуры методов в типах. Комментарии сохраняются, а JSDoc остаётся рядом со своей декларацией. Селекторы в виде объектов `{ selector, lineMode }` оставлены за рамками этой версии. [Справочник ESLint Stylistic](https://eslint.style/rules/padding-line-between-statements)
+- `prev` and `next` accept a category, an array of categories, or `"*"` to match any statement.
+- `blankLine: "always"` requires at least one blank line. `"never"` removes blank lines. `"any"` cancels an earlier requirement for the pair.
+- Categories include `import`, `return`, `const`, `let`, `if`, `function`, `interface`, `type`, `cjs-import`, and `cjs-export`. See the [full selector list](README.ru.md#правила).
+- For supported categories, `singleline-` and `multiline-` narrow the match. For example, `multiline-return` matches only returns that span multiple lines. Format the code first if formatting may change which statements match.
 
-`biome lint --write` меняет только интервалы, выбранные плагином. Для вставки между инструкциями в одной строке плагин использует первый видимый перенос файла. Если его нет, он использует `formatter.lineEnding` или `javascript.formatter.lineEnding` из `biome.jsonc`, прочитанный при генерации. По умолчанию используется LF.
-
-При использовании `singleline-*` и `multiline-*` форматтер может сначала изменить категорию инструкции. Если исходный код ещё не отформатирован, запустите форматирование и затем примените правило.
-
-```sh
-npx biome format --write ./src
-npx biome check --write ./src
-```
-
-## Публикация 0.1.0
-
-Из репозитория пакета.
-
-```sh
-npm ci
-npm test
-npm pack
-tar -tzf alesk-biome-plugin-padding-0.1.0.tgz
-```
-
-Установите архив в отдельный проект, добавьте приведённый выше `biome.jsonc` и проверьте автофикс.
-
-```sh
-npm install --save-dev @biomejs/biome@2.5.4 /absolute/path/to/alesk-biome-plugin-padding-0.1.0.tgz
-npx biome-padding generate
-npx biome check --write ./src
-npx biome check ./src
-```
-
-Опубликуйте пакет из аккаунта с доступом к scope `@alesk`. Команда `npm run release` запускает тесты перед упаковкой и публикацией.
-
-```sh
-npm login
-npm run release
-```
+The plugin supports JS, JSX, TS, and TSX. It preserves comments and keeps JSDoc with its declaration.
