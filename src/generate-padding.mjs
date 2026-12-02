@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 
 export const defaultRules = [
-  { blankLine: 'always', prev: '*', next: 'return' },
-  { blankLine: 'always', prev: ['import', 'directive'], next: '*' },
-  { blankLine: 'any', prev: 'import', next: 'import' },
-  { blankLine: 'any', prev: 'directive', next: 'directive' },
+  { prev: ['import', 'directive'], next: '*', blankLine: 'always' },
+  { prev: 'import', next: 'import', blankLine: 'any' },
+  { prev: 'directive', next: 'directive', blankLine: 'any' },
+  { prev: '*', next: 'return', blankLine: 'always' },
 ]
 const templatePath = new URL('./padding.grit.template', import.meta.url)
 const chunkSize = 2048

@@ -12,6 +12,7 @@ import { preparePackageScripts } from './package-scripts.mjs'
 const packagedRule = 'biome-plugin-padding/padding-line-between-statements'
 const localRule = './.biome/padding-line-between-statements.grit'
 const rulesPath = 'biome-padding.jsonc'
+const previousDefaultRules = [defaultRules.at(-1), ...defaultRules.slice(0, -1)]
 
 async function readOptionalFile(path) {
   try {
@@ -93,7 +94,7 @@ async function configure(command, args) {
       throw new Error(`Create ${rulesPath} with an array of padding rules or run init to use the bundled rules.`)
     }
     const rules = parseConfig(source, rulesPath)
-    const usePackaged = isDeepStrictEqual(rules, defaultRules)
+    const usePackaged = isDeepStrictEqual(rules, defaultRules) || isDeepStrictEqual(rules, previousDefaultRules)
     if (command === 'staged' && usePackaged && paths.includes(packagedRule) && !paths.includes(localRule)) {
       return runBiome(args)
     }
@@ -136,7 +137,13 @@ async function init() {
 
   await configure('init')
   try {
-    await writeFile(rulesPath, `${JSON.stringify(defaultRules, null, 2)}\n`, { flag: 'wx' })
+    const lines = defaultRules.map(({ prev, next, blankLine }) => {
+      const prevJson = Array.isArray(prev)
+        ? `[${prev.map(value => JSON.stringify(value)).join(', ')}]`
+        : JSON.stringify(prev)
+      return `  { "prev": ${prevJson}, "next": ${JSON.stringify(next)}, "blankLine": ${JSON.stringify(blankLine)} }`
+    })
+    await writeFile(rulesPath, `[\n${lines.join(',\n')}\n]\n`, { flag: 'wx' })
     writeSync(1, `Created ${rulesPath}.\n`)
   } catch (error) {
     if (error.code !== 'EEXIST') throw error
