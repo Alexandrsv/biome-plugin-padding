@@ -178,7 +178,7 @@ test('generator accepts an empty policy and rejects invalid rule shapes', async 
     [rule('never', '*', { selector: 'ReturnStatement' }), /next.*unknown selector/],
   ]) {
     const cwd = await createProject([invalid], { generate: false })
-    const result = await run(process.execPath, [generator, 'generate'], { cwd })
+    const result = await run(process.execPath, [generator, 'init'], { cwd })
     assert.equal(result.status, 1)
     assert.match(result.stderr, message)
   }
@@ -186,7 +186,7 @@ test('generator accepts an empty policy and rejects invalid rule shapes', async 
 
 test('generator rejects unknown selectors', async () => {
   const project = await createProject([rule('always', '*', 'returns')], { generate: false })
-  const result = await run(process.execPath, [generator, 'generate'], { cwd: project })
+  const result = await run(process.execPath, [generator, 'init'], { cwd: project })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /next.*returns/, JSON.stringify(result))
 })
@@ -205,7 +205,7 @@ async function createProject(rules, { generate = true, lineEnding = 'lf' } = {})
 }
 `)
   if (generate) {
-    const result = await run(process.execPath, [generator, 'generate'], { cwd })
+    const result = await run(process.execPath, [generator, 'init'], { cwd })
     assert.equal(result.status, 0, result.stderr)
   }
   return cwd

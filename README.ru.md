@@ -2,7 +2,7 @@
 
 [English](README.md) · [Репозиторий на GitHub](https://github.com/Alexandrsv/biome-plugin-padding)
 
-Настраиваемые пустые строки между соседними инструкциями JavaScript и TypeScript. Генератор читает правила из `biome.jsonc` и создаёт GritQL-плагин. Biome показывает нарушения и применяет безопасные исправления в `biome check --write` и `biome lint --write`.
+Настраиваемые пустые строки между соседними инструкциями JavaScript и TypeScript. Biome загружает сгенерированный GritQL-плагин, показывает нарушения и применяет безопасные исправления в `biome check --write` и `biome lint --write`.
 
 Для генератора нужен Node.js 20 или новее. Плагин проверен на Biome 2.5.4 и 2.6.9.
 
@@ -20,30 +20,46 @@ yarn add --dev biome-plugin-padding
 bun add --dev biome-plugin-padding
 ```
 
-Добавьте в `biome.jsonc` комментарий `biome-padding` и путь к генерируемому файлу. Если массив `plugins` уже есть, добавьте путь в него.
-
-```jsonc
-{
-  /* biome-padding
-  [
-    { "blankLine": "always", "prev": "import", "next": "*" },
-    { "blankLine": "any", "prev": "import", "next": "import" },
-    { "blankLine": "always", "prev": "*", "next": "return" },
-    { "blankLine": "never", "prev": ["const", "let"], "next": ["const", "let"] }
-  ]
-  */
-  "plugins": ["./.biome/padding-line-between-statements.grit"]
-}
-```
-
-Запустите из каталога с `biome.jsonc`.
+Если Yarn сообщает, что `latest` в карантине, дождитесь, пока версия достигнет минимального возраста из настройки [`npmMinimalAgeGate`](https://yarnpkg.com/configuration/yarnrc#npmMinimalAgeGate). Чтобы установить пакет сразу, в Yarn 4.12 и новее можно передать `--no-time-gate` для этой команды.
 
 ```sh
-npx biome-padding generate
+yarn add --dev --no-time-gate biome-plugin-padding
+```
+
+Запустите `init` из каталога с `biome.json` или `biome.jsonc`.
+
+```sh
+npx biome-padding init
+```
+
+```sh
+yarn biome-padding init
+```
+
+```sh
+bun run biome-padding init
+```
+
+Команда создаёт `biome-padding.json` с правилом для пустой строки перед `return`, генерирует `.biome/padding-line-between-statements.grit` и добавляет его в `plugins`. Если в выбранном `biome.jsonc` уже есть комментарий `/* biome-padding … */`, команда берёт правила из него. Если есть оба конфига Biome, используется `biome.json`.
+
+После изменения правил снова запустите `init`. Например, эти правила также отделяют группу импортов от следующей инструкции и убирают пустые строки между соседними `const` или `let`.
+
+```json
+[
+  { "blankLine": "always", "prev": "import", "next": "*" },
+  { "blankLine": "any", "prev": "import", "next": "import" },
+  { "blankLine": "always", "prev": "*", "next": "return" },
+  { "blankLine": "never", "prev": ["const", "let"], "next": ["const", "let"] }
+]
+```
+
+Примените исправления через Biome. Замените `./src` на нужный путь.
+
+```sh
 npx biome check --write ./src
 ```
 
-Добавьте `.biome/padding-line-between-statements.grit` в Git вместе с конфигурацией. После изменения правил снова запустите генератор. Biome может читать готовый файл в IDE и CI.
+Добавьте правила и `.biome/padding-line-between-statements.grit` в Git вместе с конфигом Biome. Тогда Biome сможет загрузить плагин в IDE и CI.
 
 ## Правила
 
@@ -55,7 +71,7 @@ npx biome check --write ./src
 
 Селекторы работают с соседями в одной области. Поддерживаются файлы JS, JSX, TS и TSX, блоки, списки веток `switch` и их тела, пространства имён TS и сигнатуры методов в типах. Комментарии сохраняются, а JSDoc остаётся рядом со своей декларацией. Селекторы в виде объектов `{ selector, lineMode }` оставлены за рамками этой версии. [Справочник ESLint Stylistic](https://eslint.style/rules/padding-line-between-statements)
 
-`biome lint --write` меняет только интервалы, выбранные плагином. Для вставки между инструкциями в одной строке плагин использует первый видимый перенос файла. Если его нет, он использует `formatter.lineEnding` или `javascript.formatter.lineEnding` из `biome.jsonc`, прочитанный при генерации. По умолчанию используется LF.
+`biome lint --write` меняет только интервалы, выбранные плагином. Для вставки между инструкциями в одной строке плагин использует первый видимый перенос файла. Если его нет, он использует `formatter.lineEnding` или `javascript.formatter.lineEnding` из конфига Biome, прочитанного при генерации. По умолчанию используется LF.
 
 При использовании `singleline-*` и `multiline-*` форматтер может сначала изменить категорию инструкции. Если исходный код ещё не отформатирован, запустите форматирование и затем примените правило.
 
