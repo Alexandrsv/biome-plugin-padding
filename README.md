@@ -9,7 +9,15 @@ The generator requires Node.js 20 or later. The plugin has been tested with Biom
 ## Installation and setup
 
 ```sh
-npm install --save-dev @biomejs/biome@^2.5.4 biome-plugin-padding
+npm install --save-dev biome-plugin-padding
+```
+
+```sh
+yarn add --dev biome-plugin-padding
+```
+
+```sh
+bun add --dev biome-plugin-padding
 ```
 
 Add the `biome-padding` comment and plugin path to the `biome.jsonc` at your project root. If you already have a `plugins` array, append the path to it.

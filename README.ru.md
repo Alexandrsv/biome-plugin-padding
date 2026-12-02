@@ -9,7 +9,15 @@
 ## Установка
 
 ```sh
-npm install --save-dev @biomejs/biome@^2.5.4 biome-plugin-padding
+npm install --save-dev biome-plugin-padding
+```
+
+```sh
+yarn add --dev biome-plugin-padding
+```
+
+```sh
+bun add --dev biome-plugin-padding
 ```
 
 Добавьте в `biome.jsonc` комментарий `biome-padding` и путь к генерируемому файлу. Если массив `plugins` уже есть, добавьте путь в него.
