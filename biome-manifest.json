@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "plugins": {
+    "rules": [
+      { "padding-line-between-statements": "./dist/padding-line-between-statements.grit" }
+    ]
+  }
+}

@@ -4,7 +4,7 @@
 
 Configure blank lines between adjacent JavaScript and TypeScript statements, for example before a `return` or after a group of imports. Biome uses the generated GritQL plugin to report and fix spacing.
 
-The generator requires Node.js 20 or later. The plugin has been tested with Biome 2.5.4 and 2.6.9.
+Loading the bundled rule by name requires Biome 2.6.2 or later. The optional CLI requires Node.js 20 or later.
 
 ## Installation and setup
 
@@ -26,7 +26,17 @@ If Yarn reports that `latest` is quarantined, wait until the release meets your 
 yarn add --dev --no-time-gate biome-plugin-padding
 ```
 
-Run `init` from the directory containing `biome.json` or `biome.jsonc`.
+Enable the bundled rule in `biome.json` or `biome.jsonc`. It requires a blank line before a `return` that follows another statement.
+
+```json
+{
+  "plugins": ["biome-plugin-padding/padding-line-between-statements"]
+}
+```
+
+## Custom rules
+
+To configure your own rules, run `init` from the directory containing the Biome config.
 
 ```sh
 npx biome-padding init
@@ -40,7 +50,7 @@ yarn biome-padding init
 bun run biome-padding init
 ```
 
-The command creates `biome-padding.json` with a starter rule for a blank line before `return`, generates `.biome/padding-line-between-statements.grit`, and adds it to `plugins`. If the selected `biome.jsonc` already has a `/* biome-padding … */` comment, `init` uses those rules. When both Biome configs exist, `biome.json` takes precedence.
+The command creates `biome-padding.json` with a starter rule, generates `.biome/padding-line-between-statements.grit`, and sets its path in `plugins` in place of the bundled rule. If the selected `biome.jsonc` already has a `/* biome-padding … */` comment, `init` uses those rules. When both Biome configs exist, `biome.json` takes precedence.
 
 Edit the rules and rerun `init` to update the plugin. For example, these rules also separate a group of imports from the following statement and remove blank lines between adjacent `const` or `let` declarations.
 

@@ -4,7 +4,7 @@
 
 Настраиваемые пустые строки между соседними инструкциями JavaScript и TypeScript. Biome загружает сгенерированный GritQL-плагин, показывает нарушения и применяет безопасные исправления в `biome check --write` и `biome lint --write`.
 
-Для генератора нужен Node.js 20 или новее. Плагин проверен на Biome 2.5.4 и 2.6.9.
+Для подключения готового правила по имени нужен Biome 2.6.2 или новее. Для CLI нужен Node.js 20 или новее.
 
 ## Установка
 
@@ -26,7 +26,17 @@ bun add --dev biome-plugin-padding
 yarn add --dev --no-time-gate biome-plugin-padding
 ```
 
-Запустите `init` из каталога с `biome.json` или `biome.jsonc`.
+Подключите готовое правило в `biome.json` или `biome.jsonc`. Оно добавляет пустую строку перед `return`, если перед ним есть другая инструкция.
+
+```json
+{
+  "plugins": ["biome-plugin-padding/padding-line-between-statements"]
+}
+```
+
+## Свои правила
+
+Чтобы задать свои правила, запустите `init` из каталога с конфигом Biome.
 
 ```sh
 npx biome-padding init
@@ -40,7 +50,7 @@ yarn biome-padding init
 bun run biome-padding init
 ```
 
-Команда создаёт `biome-padding.json` с правилом для пустой строки перед `return`, генерирует `.biome/padding-line-between-statements.grit` и добавляет его в `plugins`. Если в выбранном `biome.jsonc` уже есть комментарий `/* biome-padding … */`, команда берёт правила из него. Если есть оба конфига Biome, используется `biome.json`.
+Команда создаёт `biome-padding.json` со стартовым правилом, генерирует `.biome/padding-line-between-statements.grit` и записывает путь в `plugins` вместо готового правила. Если в выбранном `biome.jsonc` уже есть комментарий `/* biome-padding … */`, команда берёт правила из него. Если есть оба конфига Biome, используется `biome.json`.
 
 После изменения правил снова запустите `init`. Например, эти правила также отделяют группу импортов от следующей инструкции и убирают пустые строки между соседними `const` или `let`.
 

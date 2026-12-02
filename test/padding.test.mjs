@@ -13,7 +13,7 @@ const cliPackage = `@biomejs/cli-${process.platform}-${process.arch}${musl ? '-m
 const biome = process.env.BIOME_BINARY ?? require.resolve(`${cliPackage}/biome${process.platform === 'win32' ? '.exe' : ''}`)
 const projects = []
 after(() => Promise.all(projects.map(cwd => rm(cwd, { recursive: true, force: true }))))
-const generator = fileURLToPath(new URL('../src/generate-padding.mjs', import.meta.url))
+const generator = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
 const fixture = name => readFile(new URL(`fixtures/${name}`, import.meta.url), 'utf8')
 
 const rule = (blankLine, prev, next) => ({ blankLine, prev, next })

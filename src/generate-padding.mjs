@@ -1,11 +1,21 @@
-#!/usr/bin/env node
-import { writeSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { applyEdits, modify, parse, printParseErrorCode, visit } from 'jsonc-parser'
 
-const pluginPath = './.biome/padding-line-between-statements.grit'
+const ruleName = 'padding-line-between-statements'
+const packagedRule = `biome-plugin-padding/${ruleName}`
+const pluginPath = `./.biome/${ruleName}.grit`
 const rulesPath = 'biome-padding.json'
 const defaultRules = [{ blankLine: 'always', prev: '*', next: 'return' }]
+const defaultMaxSize = 1024 * 1024
+const templatePath = new URL('./padding.grit.template', import.meta.url)
+
+export async function build() {
+  const template = await readFile(templatePath, 'utf8')
+  const source = compileTemplate(template, validateRules(defaultRules, rulesPath), 'lf', defaultMaxSize)
+  const output = new URL('../dist/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  await writeFile(new URL(`${ruleName}.grit`, output), source)
+}
 
 const categoryPatterns = new Map([
   ['*', '_'],
@@ -168,7 +178,7 @@ async function readOptionalFile(path) {
   }
 }
 
-async function init() {
+export async function init() {
   const json = await readOptionalFile('biome.json')
   const configPath = json === undefined ? 'biome.jsonc' : 'biome.json'
   const config = json ?? await readOptionalFile(configPath)
@@ -187,8 +197,8 @@ async function init() {
   const rulesSource = ruleComment ?? await readOptionalFile(rulesPath)
   const rulesLabel = ruleComment === undefined ? rulesPath : 'biome-padding comment in biome.jsonc'
   const rules = validateRules(rulesSource === undefined ? defaultRules : parseJsonc(rulesSource, rulesLabel), rulesLabel)
-  const template = await readFile(new URL('./padding.grit.template', import.meta.url), 'utf8')
-  const maxSize = files?.maxSize ?? 1024 * 1024
+  const template = await readFile(templatePath, 'utf8')
+  const maxSize = files?.maxSize ?? defaultMaxSize
   if (!Number.isSafeInteger(maxSize) || maxSize < 1 || maxSize > 0xFFFFFFFF) {
     throw new Error('files.maxSize must be a positive 32-bit integer.')
   }
@@ -197,17 +207,23 @@ async function init() {
     + (rules.some(rule => rule.blankLine !== 'any')
       ? compileTemplate(template, rules, lineEnding, maxSize)
       : 'file(body=$root) where { false }\n')
-  const hasPlugin = plugins?.some(plugin => {
-    const path = typeof plugin === 'string' ? plugin : plugin?.path
-    return path === pluginPath || path === pluginPath.slice(2)
-  })
+  const paths = plugins?.map(plugin => typeof plugin === 'string' ? plugin : plugin?.path) ?? []
+  const hasPlugin = paths.includes(pluginPath) || paths.includes(pluginPath.slice(2))
+  const packagedIndex = paths.indexOf(packagedRule)
   let updatedConfig = config
-  if (!hasPlugin) {
+  if (!hasPlugin || packagedIndex !== -1) {
     const eol = config.match(/\r?\n/u)?.[0] ?? '\n'
     const indent = config.match(/\r?\n([\t ]+)"/u)?.[1] ?? '  '
-    const edits = modify(config, plugins ? ['plugins', -1] : ['plugins'], plugins ? pluginPath : [pluginPath], {
-      formattingOptions: { insertSpaces: !indent.includes('\t'), tabSize: indent.length, eol },
-    })
+    const options = { formattingOptions: { insertSpaces: !indent.includes('\t'), tabSize: indent.length, eol } }
+    let edits
+    if (packagedIndex !== -1) {
+      const entry = plugins[packagedIndex]
+      const property = ['plugins', packagedIndex]
+      if (!hasPlugin && typeof entry !== 'string') property.push('path')
+      edits = modify(config, property, hasPlugin ? undefined : pluginPath, options)
+    } else {
+      edits = modify(config, plugins ? ['plugins', -1] : ['plugins'], plugins ? pluginPath : [pluginPath], options)
+    }
     updatedConfig = applyEdits(config, edits)
   }
 
@@ -217,14 +233,4 @@ async function init() {
   await mkdir('.biome', { recursive: true })
   await writeFile(pluginPath, source)
   if (updatedConfig !== config) await writeFile(configPath, updatedConfig)
-}
-
-try {
-  if (process.argv.length !== 3 || process.argv[2] !== 'init') {
-    throw new Error('Usage: biome-padding init')
-  }
-  await init()
-} catch (error) {
-  writeSync(2, `biome-padding: ${error.message}\n`)
-  process.exitCode = 1
 }
