@@ -2,7 +2,7 @@
 
 [English](README.md) · [Репозиторий на GitHub](https://github.com/Alexandrsv/biome-plugin-padding)
 
-Пустые строки между соседними инструкциями JavaScript и TypeScript в Biome.
+Плагин позволяет задавать правила для форматирования пустых строк между соседними инструкциями JavaScript и TypeScript и автоматически добавлять или удалять их. Это альтернатива правилу ESLint Stylistic [`@stylistic/padding-line-between-statements`](https://eslint.style/rules/padding-line-between-statements) для проектов на Biome.
 
 Для подключения готового правила по имени нужен Biome 2.6.2 или новее. Для CLI нужен Node.js 20 или новее.
 

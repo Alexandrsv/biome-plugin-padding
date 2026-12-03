@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [GitHub repository](https://github.com/Alexandrsv/biome-plugin-padding)
 
-Add blank lines between adjacent JavaScript and TypeScript statements with Biome.
+Define formatting rules for blank lines between adjacent JavaScript and TypeScript statements and let Biome add or remove them automatically. This plugin is a Biome alternative to ESLint Stylistic's [`@stylistic/padding-line-between-statements`](https://eslint.style/rules/padding-line-between-statements).
 
 Loading the bundled rule by name requires Biome 2.6.2 or later. The optional CLI requires Node.js 20 or later.
 
